@@ -1,12 +1,15 @@
 import asyncio
 import logging
 import signal
+from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.db.connection import create_db_engine, create_session_factory
+from app.db.redis import create_redis
 from app.jobs.cleanup import run_channels_cleanup, run_cleanup
 from app.jobs.files import run_disk_sweep, run_files_gc
+from app.jobs.heartbeat import run_heartbeat
 from app.settings import settings
 from app.storage.local import LocalFileStorage
 
@@ -16,6 +19,7 @@ logger = logging.getLogger(__name__)
 async def main() -> None:
     engine = create_db_engine()
     session_factory = create_session_factory(engine)
+    redis = create_redis(settings.REDIS_URL)
 
     storage = LocalFileStorage(settings.FILES_DIR)
 
@@ -57,6 +61,17 @@ async def main() -> None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        run_heartbeat,
+        "interval",
+        seconds=settings.SCHEDULER_HEARTBEAT_SECONDS,
+        args=[redis],
+        id="heartbeat",
+        max_instances=1,
+        coalesce=True,
+        # Первая отметка сразу: иначе /ready целый цикл после старта считал бы нас мёртвыми
+        next_run_time=datetime.now(UTC),
+    )
 
     # docker stop шлёт SIGTERM: останавливаемся сразу
     stop = asyncio.Event()
@@ -77,6 +92,7 @@ async def main() -> None:
         await stop.wait()
     finally:
         scheduler.shutdown(wait=False)
+        await redis.aclose()
         await engine.dispose()
         logger.info("Scheduler stopped")
 

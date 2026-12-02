@@ -277,7 +277,7 @@ async def _check_password(
         await attempts.reset_note(protected.slug)
     except AttemptsUnavailableError:
         # Пароль верный — не повод отказывать; счётчик сам истечёт по окну
-        logger.warning("Could not reset password attempts for note %s", protected.slug)
+        logger.warning("Could not reset password attempts: Redis is unavailable")
     return opened
 
 

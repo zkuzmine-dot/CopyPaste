@@ -27,6 +27,7 @@ const homeViewEl = document.getElementById("home-view");
 const noteViewEl = document.getElementById("note-view");
 const channelViewEl = document.getElementById("channel-view");
 const aboutViewEl = document.getElementById("about-view");
+const missingViewEl = document.getElementById("missing-view");
 const navNoteEl = document.getElementById("nav-note");
 const navChannelEl = document.getElementById("nav-channel");
 const attachBtn = document.getElementById("attach");
@@ -674,6 +675,7 @@ function showView(name) {
   noteViewEl.hidden = name !== "note";
   channelViewEl.hidden = name !== "channel";
   aboutViewEl.hidden = name !== "about";
+  missingViewEl.hidden = name !== "missing";
   markCurrent(navNoteEl, name === "note");
   markCurrent(navChannelEl, name === "channel");
 }
@@ -710,8 +712,11 @@ function route() {
     if (location.hash) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
     }
-  } else {
+  } else if (location.pathname === "/") {
     showView("home");
+  } else {
+    // Сервер отдаёт эту страницу с 404 на любой неизвестный адрес сайта
+    showView("missing");
   }
 }
 

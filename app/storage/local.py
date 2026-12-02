@@ -1,4 +1,5 @@
 import secrets
+import shutil
 import time
 from collections.abc import AsyncIterable, Iterable, Iterator, Mapping
 from datetime import timedelta
@@ -112,3 +113,8 @@ class LocalFileStorage:
             except FileNotFoundError:
                 continue
         return deleted
+
+    def free_space(self) -> int:
+        # Корня может ещё не быть: файлов пока не загружали
+        self.root.mkdir(parents=True, exist_ok=True)
+        return shutil.disk_usage(self.root).free

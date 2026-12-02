@@ -1,12 +1,20 @@
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 STATIC_DIR = Path(__file__).parent / "static"
 INDEX_HTML = STATIC_DIR / "index.html"
 
+# Заметки, каналы и API — по ссылкам, которыми делятся лично; поисковику они не нужны
+ROBOTS_TXT = "User-agent: *\nDisallow: /n/\nDisallow: /c/\nDisallow: /api/\n"
+
 router = APIRouter(include_in_schema=False)
+
+
+@router.get("/robots.txt")
+def robots() -> PlainTextResponse:
+    return PlainTextResponse(ROBOTS_TXT)
 
 
 @router.get("/")
