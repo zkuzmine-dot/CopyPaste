@@ -1,7 +1,11 @@
+import re
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Адрес попадает в ссылку mailto: без пробелов и лишних @ его не превратить в другие поля письма
+_EMAIL = re.compile(r"[^@\s?&#]+@[^@\s?&#]+\.[^@\s?&#]+")
 
 
 class Settings(BaseSettings):
@@ -34,6 +38,12 @@ class Settings(BaseSettings):
     FILE_URL_TTL_SECONDS: int = 3600
     UPLOAD_RATE_LIMIT_PER_MINUTE: float = 10
     UPLOAD_RATE_LIMIT_BURST: int = 10
+    # Пусто — бессрочные заметки разрешены
+    NOTE_MAX_TTL_DAYS: int | None = Field(default=None, gt=0)
+    NOTE_RATE_LIMIT_PER_HOUR: float = Field(default=30, gt=0)
+    NOTE_RATE_LIMIT_BURST: int = Field(default=10, gt=0)
+    # Пусто — ссылок «Пожаловаться» на сайте нет
+    ABUSE_EMAIL: str | None = None
     FILES_GC_INTERVAL_SECONDS: int = 60
     FILES_DISK_SWEEP_INTERVAL_SECONDS: int = 3600
     SCHEDULER_HEARTBEAT_SECONDS: int = 30
@@ -56,6 +66,18 @@ class Settings(BaseSettings):
     PROTECTED_FILE_URL_TTL_SECONDS: int = 600
     FILE_KEY_CACHE_SECONDS: int = 600
     FILE_ENCRYPTION_CHUNK_BYTES: int = 65_536
+
+    @field_validator("NOTE_MAX_TTL_DAYS", "ABUSE_EMAIL", mode="before")
+    @classmethod
+    def empty_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("ABUSE_EMAIL")
+    @classmethod
+    def plain_email(cls, value: str | None) -> str | None:
+        if value is not None and not _EMAIL.fullmatch(value):
+            raise ValueError("must be a plain address like abuse@example.com")
+        return value
 
 
 settings = Settings()

@@ -15,10 +15,10 @@ from sqlalchemy import URL, create_engine, event, make_url, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import ORMExecuteState, Session
 
-from app.api.files.routes import create_upload_rate_limiter
 from app.db.redis import create_redis
 from app.main import app
 from app.realtime.manager import ChannelManager
+from app.security.rate_limit import create_note_rate_limiter, create_upload_rate_limiter
 from app.settings import settings
 from app.storage.local import LocalFileStorage
 
@@ -209,6 +209,7 @@ async def _serving(
         "session_factory": session_factory,
         "file_storage": file_storage,
         "upload_rate_limiter": create_upload_rate_limiter(redis_client),
+        "note_rate_limiter": create_note_rate_limiter(redis_client),
         "redis": redis_client,
         "channel_manager": ChannelManager(),
     }

@@ -15,7 +15,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:8000";
 const OUT = process.env.E2E_OUT ?? path.join(os.tmpdir(), "copypaste-e2e");
 // Пароли идут раньше языка: они перезапускают Redis и сбрасывают счётчик неверных попыток
-const SCENARIOS = ["keys", "text", "files", "resume", "password", "i18n"];
+const SCENARIOS = ["keys", "text", "files", "resume", "password", "i18n", "limits"];
 
 const CANDIDATES = {
   win32: [
@@ -79,6 +79,15 @@ async function closeBrowser(browser, port) {
   await new Promise((resolve) => (browser.exitCode === null ? browser.once("exit", resolve) : resolve()));
 }
 
+// Пока браузер работает, в профиле лежит его замок (lockfile на Windows, SingletonLock на
+// Linux и macOS). Он исчезает, когда браузер дописал профиль и вышел: удалять раньше нельзя
+async function profileReleased(profile) {
+  const locks = ["lockfile", "SingletonLock"].map((name) => path.join(profile, name));
+  for (let i = 0; i < 100 && locks.some((lock) => existsSync(lock)); i++) {
+    await sleep(100);
+  }
+}
+
 function runScenario(name, port) {
   return new Promise((resolve) => {
     const out = path.join(OUT, name);
@@ -129,6 +138,7 @@ try {
   }
 } finally {
   await closeBrowser(browser, port);
+  await profileReleased(profile);
   try {
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch (error) {

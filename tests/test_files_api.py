@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 
 from app.db.models.file import StoredFile
 from app.main import app
-from app.security.upload_limit import UploadRateLimiter
+from app.security.rate_limit import RedisRateLimiter
 from app.settings import settings
 from app.utils import signing
 
@@ -142,7 +142,9 @@ async def test_too_large_without_content_length(client, db, file_storage, monkey
 
 
 async def test_upload_rate_limit(client, redis_client):
-    app.state.upload_rate_limiter = UploadRateLimiter(redis_client, rate=0.001, burst=2)
+    app.state.upload_rate_limiter = RedisRateLimiter(
+        redis_client, name="upload", rate=0.001, burst=2
+    )
 
     assert [(await upload(client)).status_code for _ in range(3)] == [201, 201, 429]
 

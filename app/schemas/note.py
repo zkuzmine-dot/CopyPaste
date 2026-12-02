@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Self
 
 from pydantic import (
@@ -16,6 +16,14 @@ from app.schemas.file import LinkedFileRead
 from app.settings import settings
 
 NOTE_TEXT_MAX_LENGTH = 100_000
+# Срок считает браузер по своим часам: «1 неделя» при пределе в неделю не должна получать 422,
+# если часы спешат
+TTL_CLOCK_SKEW = timedelta(hours=1)
+
+
+def max_ttl() -> timedelta | None:
+    days = settings.NOTE_MAX_TTL_DAYS
+    return None if days is None else timedelta(days=days)
 
 
 def _must_be_future(value: datetime) -> datetime:
@@ -24,10 +32,26 @@ def _must_be_future(value: datetime) -> datetime:
     return value
 
 
+def _within_max_ttl(value: datetime) -> datetime:
+    limit = max_ttl()
+    if limit is not None and value > datetime.now(UTC) + limit + TTL_CLOCK_SKEW:
+        raise ValueError(f"expires_at must be within {settings.NOTE_MAX_TTL_DAYS} days")
+    return value
+
+
+def _require_expiry() -> None:
+    if max_ttl() is not None:
+        raise ValueError(
+            f"expires_at is required: notes are kept at most {settings.NOTE_MAX_TTL_DAYS} days"
+        )
+
+
 # Ограничения только для входящих данных: NoteRead их не использует
 NoteText = Annotated[str, Field(min_length=1, max_length=NOTE_TEXT_MAX_LENGTH)]
 # AwareDatetime: без часового пояса (Z, +03:00) время не принимается
-ExpiresAt = Annotated[AwareDatetime, AfterValidator(_must_be_future)]
+ExpiresAt = Annotated[
+    AwareDatetime, AfterValidator(_must_be_future), AfterValidator(_within_max_ttl)
+]
 
 
 FileId = Annotated[str, Field(min_length=1, max_length=64)]
@@ -55,6 +79,8 @@ class NoteCreate(BaseModel):
             raise ValueError("Note needs text or files")
         if len(set(self.file_ids)) != len(self.file_ids):
             raise ValueError("file_ids must be unique")
+        if self.expires_at is None:
+            _require_expiry()
         return self
 
 
@@ -69,6 +95,13 @@ class NoteUpdate(BaseModel):
         if value is None:
             raise ValueError("text cannot be null")
         return value
+
+    @model_validator(mode="after")
+    def expiry_not_removed(self) -> Self:
+        # Без expires_at в запросе срок не меняется: старые бессрочные заметки так и остаются
+        if "expires_at" in self.model_fields_set and self.expires_at is None:
+            _require_expiry()
+        return self
 
 
 class NotePassword(BaseModel):
