@@ -5,7 +5,6 @@ from typing import Annotated
 
 import anyio
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
-from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
@@ -18,7 +17,7 @@ from app.schemas.channel import CHANNEL_FILE_CHUNK_BYTES, MESSAGE_TAG_BYTES
 from app.schemas.channel_events import FileDownloadedEvent
 from app.schemas.file import FileRead
 from app.security.file_keys import FileKeys, FileKeysUnavailableError
-from app.security.upload_limit import UploadRateLimiter
+from app.security.rate_limit import RedisRateLimiter
 from app.services import files as files_service
 from app.settings import settings
 from app.storage.base import FileStorage, FileTooLargeError, new_storage_key
@@ -54,12 +53,6 @@ RAW_FILE_BODY = {
 }
 
 
-def create_upload_rate_limiter(redis: Redis) -> UploadRateLimiter:
-    return UploadRateLimiter(
-        redis, settings.UPLOAD_RATE_LIMIT_PER_MINUTE / 60, settings.UPLOAD_RATE_LIMIT_BURST
-    )
-
-
 def _too_large() -> HTTPException:
     return HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="File is too large")
 
@@ -87,7 +80,7 @@ async def receive_upload(
 
     Сессию БД во время чтения не держим: медленные загрузки иначе заняли бы весь пул.
     """
-    limiter: UploadRateLimiter = request.app.state.upload_rate_limiter
+    limiter: RedisRateLimiter = request.app.state.upload_rate_limiter
     if not await limiter.allow(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many uploads")
 

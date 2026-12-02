@@ -14,6 +14,7 @@ from app.schemas.file import LinkedFileRead
 from app.schemas.note import NoteCreate, NotePassword, NoteRead, NoteUpdate
 from app.security.attempts import AttemptsUnavailableError, PasswordAttempts
 from app.security.file_keys import FileKeys, FileKeysUnavailableError
+from app.security.rate_limit import RedisRateLimiter
 from app.services import files as files_service
 from app.services import notes as notes_service
 from app.settings import settings
@@ -168,11 +169,18 @@ async def _create(request: Request, payload: NoteCreate) -> NoteRead:
     "",
     response_model=NoteRead,
     status_code=status.HTTP_201_CREATED,
-    responses={422: {"description": "Invalid body or files are not available"}},
+    responses={
+        422: {"description": "Invalid body or files are not available"},
+        429: {"description": "Too many new notes from this address"},
+    },
     description="file_ids — id из POST /api/files. Текст можно не присылать, если есть файлы. "
-    "С password текст и файлы хранятся зашифрованными, и текста в ответе нет.",
+    "С password текст и файлы хранятся зашифрованными, и текста в ответе нет. "
+    "Если задан NOTE_MAX_TTL_DAYS, expires_at обязателен и не дальше предела.",
 )
 async def create_note(payload: NoteCreate, request: Request) -> NoteRead:
+    limiter: RedisRateLimiter = request.app.state.note_rate_limiter
+    if not await limiter.allow(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many new notes")
     try:
         return await _create(request, payload)
     except files_service.FilesNotAvailableError:

@@ -40,3 +40,48 @@ def test_signing_secret_is_hidden(make_settings):
 
     assert secret not in repr(settings)
     assert settings.FILES_SIGNING_SECRET.get_secret_value() == secret
+
+
+SECRET = "s" * 32
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, None), ("", None), (" ", None), ("30", 30)])
+def test_note_ttl_limit_is_off_when_unset_or_empty(make_settings, value, expected):
+    values = {} if value is None else {"NOTE_MAX_TTL_DAYS": value}
+
+    limit = make_settings(FILES_SIGNING_SECRET=SECRET, **values).NOTE_MAX_TTL_DAYS
+
+    assert limit == expected
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_note_ttl_limit_must_be_positive(make_settings, value):
+    with pytest.raises(ValidationError):
+        make_settings(FILES_SIGNING_SECRET=SECRET, NOTE_MAX_TTL_DAYS=value)
+
+
+@pytest.mark.parametrize("email", ["abuse@example.com", "first.last+tag@mail.example.org"])
+def test_abuse_email_accepts_plain_addresses(make_settings, email):
+    address = make_settings(FILES_SIGNING_SECRET=SECRET, ABUSE_EMAIL=email).ABUSE_EMAIL
+
+    assert address == email
+
+
+def test_abuse_email_is_off_when_empty(make_settings):
+    assert make_settings(FILES_SIGNING_SECRET=SECRET, ABUSE_EMAIL="").ABUSE_EMAIL is None
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "abuse",
+        "abuse@localhost",
+        "a b@example.com",
+        "a@b@example.com",
+        "abuse@example.com?cc=other@example.com",
+        "abuse@example.com&body=text",
+    ],
+)
+def test_abuse_email_rejects_what_would_break_mailto(make_settings, email):
+    with pytest.raises(ValidationError):
+        make_settings(FILES_SIGNING_SECRET=SECRET, ABUSE_EMAIL=email)

@@ -1,5 +1,7 @@
 const API_URL = "/api/notes";
 const FILES_API = "/api/files";
+const CONFIG_URL = "/api/config";
+const WEEK_SECONDS = 604800;
 const MAX_LENGTH = 100000;
 const MAX_NOTE_FILES = 10;
 const PASSWORD_MIN_LENGTH = 4;
@@ -50,6 +52,10 @@ const unlockFormEl = document.getElementById("unlock-form");
 const unlockPasswordEl = document.getElementById("unlock-password");
 const unlockSubmitBtn = document.getElementById("unlock-submit");
 const unlockErrorEl = document.getElementById("unlock-error");
+const faqTtlEl = document.getElementById("faq-ttl");
+const faqAbuseEl = document.getElementById("faq-abuse");
+const faqAbuseEmailEl = document.getElementById("faq-abuse-email");
+const footerAbuseEl = document.getElementById("footer-abuse");
 
 let currentSlug = null;
 // Заметка, которую ещё не показали: ждём подтверждения или пароля
@@ -59,6 +65,8 @@ let statusTimer = null;
 let saving = false;
 // Файлы для новой заметки: загружаются сразу при выборе, в заметку уходят их id
 let attachments = [];
+// Адрес для жалоб из настроек сервера; null — ссылок «Пожаловаться» нет
+let abuseEmail = null;
 
 function slugFromPath() {
   const match = location.pathname.match(/^\/n\/([^/]+)\/?$/);
@@ -278,6 +286,9 @@ function renderNoteFiles(files, hint = "") {
 async function errorMessage(response) {
   if (response.status === 404) {
     return msg("Заметка не найдена или срок её жизни истёк");
+  }
+  if (response.status === 429) {
+    return msg("Слишком много новых заметок. Попробуйте позже");
   }
   if (response.status === 422) {
     try {
@@ -662,6 +673,69 @@ async function shareLink() {
   }
 }
 
+// Сервер запретил бессрочные заметки: варианты длиннее предела убираем. Если выбранный
+// пропал, выбираем самый долгий из оставшихся
+function limitExpiry(maxSeconds) {
+  const options = [...expiryEl.querySelectorAll("input")];
+  const allowed = options.filter((input) => {
+    const seconds = Number(input.value);
+    return seconds > 0 && seconds <= maxSeconds;
+  });
+  for (const input of options) {
+    if (!allowed.includes(input)) {
+      input.closest("label").remove();
+    }
+  }
+  const longest = allowed.at(-1);
+  if (!allowed.some((input) => input.checked)) {
+    longest.checked = true;
+  }
+  updateOptionsSummary();
+  setText(
+    faqTtlEl,
+    Number(longest.value) >= WEEK_SECONDS
+      ? "Сколько выберете: от 10 минут до недели. Одноразовая удаляется после первого прочтения."
+      : "Сколько выберете: от 10 минут до дня. Одноразовая удаляется после первого прочтения.",
+  );
+}
+
+// В письмо сразу попадает ссылка на заметку или канал, со страницы которых пишут
+function abuseMailto() {
+  const onPage = /^\/[nc]\/[^/]+\/?$/.test(location.pathname);
+  const lines = onPage
+    ? [t("Ссылка: {link}", { link: location.origin + location.pathname }), "", t("Что не так:"), ""]
+    : [t("Ссылка на заметку или канал:"), "", t("Что не так:"), ""];
+  const subject = encodeURIComponent(t("Жалоба на CopyPaste"));
+  return `mailto:${abuseEmail}?subject=${subject}&body=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+function showAbuseLinks(email) {
+  abuseEmail = email;
+  footerAbuseEl.href = abuseMailto();
+  footerAbuseEl.hidden = false;
+  faqAbuseEmailEl.textContent = email;
+  faqAbuseEmailEl.href = `mailto:${email}`;
+  faqAbuseEl.hidden = false;
+}
+
+async function loadConfig() {
+  try {
+    const response = await fetch(CONFIG_URL);
+    if (!response.ok) {
+      return;
+    }
+    const config = await response.json();
+    if (config.note_max_ttl_seconds) {
+      limitExpiry(config.note_max_ttl_seconds);
+    }
+    if (config.abuse_email) {
+      showAbuseLinks(config.abuse_email);
+    }
+  } catch {
+    // Сайт работает и без настроек: предел срока сервер всё равно проверит сам
+  }
+}
+
 function markCurrent(navEl, current) {
   if (current) {
     navEl.setAttribute("aria-current", "page");
@@ -682,6 +756,9 @@ function showView(name) {
 
 function route() {
   setText(statusEl, "");
+  if (abuseEmail) {
+    footerAbuseEl.href = abuseMailto();
+  }
   const channelSlug = channelSlugFromPath();
   if (channelSlug) {
     showView("channel");
@@ -771,7 +848,13 @@ document.addEventListener("keydown", (event) => {
 
 // Кнопки «назад/вперёд» в браузере меняют адрес без перезагрузки страницы
 window.addEventListener("popstate", route);
+// Адрес страницы меняется и без route (сохранили заметку, открыли канал), а язык — в любой
+// момент: письмо собираем в момент нажатия
+footerAbuseEl.addEventListener("click", () => {
+  footerAbuseEl.href = abuseMailto();
+});
 
 // При перезагрузке браузер может вернуть отметки в полях — итог должен им соответствовать
 updateOptionsSummary();
 route();
+loadConfig();

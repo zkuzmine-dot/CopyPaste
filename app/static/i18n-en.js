@@ -112,6 +112,7 @@ const EN_MESSAGES = {
   "Некорректные данные": "Invalid data",
   "Некорректные данные: {detail}": "Invalid data: {detail}",
   "Ошибка сервера ({status})": "Server error ({status})",
+  "Слишком много новых заметок. Попробуйте позже": "Too many new notes. Try again later",
   "Нет связи с сервером": "No connection to the server",
 
   // файлы
@@ -276,6 +277,17 @@ const EN_MESSAGES = {
     "File links are signed and valid for a limited time. One-time files are deleted after download.",
   "Превью есть только у картинок в заметках: PNG, JPEG, GIF и WebP. Остальные файлы всегда скачиваются, а не открываются в браузере.":
     "Only images in notes have a preview: PNG, JPEG, GIF and WebP. Other files are always downloaded, not opened in the browser.",
+  "Конфиденциальность": "Privacy",
+  "Регистрации нет: сервис не знает, кто вы. Cookie, аналитики и чужих скриптов тоже нет, шрифты и скрипты загружаются с этого же сервера.":
+    "No sign-up: the service does not know who you are. There are no cookies, analytics or third-party scripts either: fonts and scripts load from this same server.",
+  "Заметка и её файлы хранятся до выбранного срока, одноразовая — до первого прочтения. Потом они удаляются с сервера.":
+    "A note and its files are kept until the chosen expiry, a one-time note until the first reading. Then they are deleted from the server.",
+  "Сообщения канала живут минуту, файлы — 5 минут или до скачивания. Канал удаляется через 5 минут бездействия.":
+    "Channel messages live for a minute, files for 5 minutes or until downloaded. A channel is deleted after 5 minutes of inactivity.",
+  "IP-адрес сервер видит при каждом запросе. Для лимитов и заморозки паролей адрес хранится в Redis не дольше получаса. В журнал запросов он попадает без кодов заметок и каналов.":
+    "The server sees your IP address with every request. For rate limits and password freezes the address is kept in Redis for at most half an hour. It goes into the request log without note and channel codes.",
+  "В браузере хранятся тема, язык и данные открытых каналов: ключ шифрования и токен участника.":
+    "Your browser stores the theme, the language and data of open channels: the encryption key and the participant token.",
   "Частые вопросы": "Frequently asked questions",
   "Нужна ли регистрация?": "Do I need to sign up?",
   "Нет.": "No.",
@@ -300,6 +312,22 @@ const EN_MESSAGES = {
   "Видит ли сервер мои данные?": "Can the server see my data?",
   "Сообщения и файлы в канале не видит: ключ есть только у двух устройств. Заметку без пароля сервер хранит как есть, а заметку с паролем хранит зашифрованной, но видит её в момент сохранения и открытия.":
     "It cannot see channel messages and files: only the two devices have the key. A note without a password is stored as is; a note with a password is stored encrypted, but the server sees it when it is saved and opened.",
+  "Сколько выберете: от 10 минут до недели. Одноразовая удаляется после первого прочтения.":
+    "As long as you choose: from 10 minutes to a week. A one-time note is deleted after the first reading.",
+  "Сколько выберете: от 10 минут до дня. Одноразовая удаляется после первого прочтения.":
+    "As long as you choose: from 10 minutes to a day. A one-time note is deleted after the first reading.",
+
+  // жалобы
+  "Как пожаловаться на заметку или канал?": "How do I report a note or a channel?",
+  "Нажмите «Пожаловаться» внизу страницы заметки или канала: откроется письмо с её ссылкой. Или напишите на":
+    "Click “Report abuse” at the bottom of the note or channel page: an email with its link will open. Or write to",
+  ". Удаляем то, что нарушает закон или раздаёт вредоносные файлы.":
+    ". We delete anything that breaks the law or spreads malicious files.",
+  "Пожаловаться": "Report abuse",
+  "Жалоба на CopyPaste": "Abuse report: CopyPaste",
+  "Ссылка: {link}": "Link: {link}",
+  "Ссылка на заметку или канал:": "Link to the note or channel:",
+  "Что не так:": "What is wrong:",
 };
 
 if (typeof module !== "undefined") {

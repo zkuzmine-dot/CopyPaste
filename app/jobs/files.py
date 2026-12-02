@@ -15,7 +15,7 @@ ORPHAN_GRACE = timedelta(hours=1)
 SWEEP_BATCH_SIZE = 500
 
 
-def _delete_keys(storage: FileStorage, keys: list[str]) -> None:
+def delete_keys(storage: FileStorage, keys: list[str]) -> None:
     for key in keys:
         try:
             storage.delete(key)
@@ -30,7 +30,7 @@ async def run_files_gc(
         keys = await files_service.collect_garbage(db)
     # Байты — только после коммита: если стереть раньше, а транзакция откатится,
     # в БД останется строка, указывающая на несуществующий файл. Диск — в потоке
-    await anyio.to_thread.run_sync(_delete_keys, storage, keys)
+    await anyio.to_thread.run_sync(delete_keys, storage, keys)
     logger.log(logging.INFO if keys else logging.DEBUG, "Deleted %d unused files", len(keys))
     return len(keys)
 
@@ -53,7 +53,7 @@ async def run_disk_sweep(
         async with session_factory() as db:
             known = await files_service.known_keys(db, batch)
         orphan_keys = [key for key in batch if key not in known]
-        await anyio.to_thread.run_sync(_delete_keys, storage, orphan_keys)
+        await anyio.to_thread.run_sync(delete_keys, storage, orphan_keys)
         orphans += len(orphan_keys)
     parts = await anyio.to_thread.run_sync(storage.delete_stale_partial_uploads, grace)
     logger.log(

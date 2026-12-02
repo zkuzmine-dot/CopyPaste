@@ -109,7 +109,7 @@ Containers:
 
 - `db`: PostgreSQL 16;
 - `redis`: Redis 7 without persistence to disk: password attempts, file keys for a while after a
-  password is entered, the upload limit;
+  password is entered, the upload and new-note limits;
 - `app`: FastAPI under uvicorn: pages, REST API and WebSocket;
 - `scheduler`: APScheduler (`AsyncIOScheduler`): cleanup of notes and channels, the file
   collector, disk/DB reconciliation.
@@ -125,10 +125,11 @@ app/
   db/                         SQLAlchemy models and the connection
   storage/                    where file bytes live: interface and on-disk implementation
   realtime/                   who is connected to which channels, rate limiting
-  security/                   what lives in Redis: password attempts, file keys, upload limit
+  security/                   what lives in Redis: password attempts, file keys, per-address limits
   schemas/                    Pydantic schemas, including WebSocket events
   utils/                      encryption, signed links, Range, file type, QR, tokens
   jobs/, scheduler.py         periodic cleanup
+  admin.py                    console commands for the server: stats, delete, cap-ttl
   static/                     frontend without a build step: index.html, app.js, channel.js,
                               files.js, channel-crypto.js (channel keys), channel-keystore.js
                               (IndexedDB), prefs.js (theme and language), i18n.js and
@@ -197,10 +198,23 @@ WebSocket do not occupy threads.
 | `POST /api/notes/{slug}/unlock` | open a password-protected note: `{"password": "..."}` → text and file links |
 | `POST /api/notes/{slug}/delete` | delete a password-protected note, the password goes in the body |
 | `GET /api/notes/{slug}/qr` | QR code with the link (SVG) |
+| `GET /api/config` | server settings for the site: `note_max_ttl_seconds` (the expiry limit, `null` means notes may be kept forever) and `abuse_email` |
 
 For a password-protected note `GET` returns `has_password: true`, the expiry and file names, but
 no text and no links, while `read`, `PUT` and `DELETE` answer 409. The password is sent only in
 the request body: addresses end up in logs.
+
+**Expiry limit.** If `NOTE_MAX_TTL_DAYS` is set, there are no notes kept forever: `POST` without
+`expires_at` or with an expiry beyond the limit, and `PUT` with `"expires_at": null` or beyond
+the limit, answer 422. The browser computes the expiry by its own clock, so an hour over the limit
+is allowed. Notes already kept forever stay so, and their text can still be edited; to give them
+an expiry, run `app.admin cap-ttl`. The site learns the limit from `GET /api/config`: there is no
+"Forever" option, and the longest term within the limit is chosen by default.
+
+**New-note limit.** From one address, `NOTE_RATE_LIMIT_BURST` notes in a row, then
+`NOTE_RATE_LIMIT_PER_HOUR` per hour; beyond that, 429. The Redis bucket is separate, so file
+uploads do not spend it. A request with an invalid body (422) does not spend it either: the body
+is checked first.
 
 ## Password-protected notes
 
@@ -534,19 +548,40 @@ channel from under a message being sent. There are tests for this in
 - **Errors.** An unknown site address returns the app page with status 404, and the page itself
   shows "Page not found" in the user's language. A 500 on a page is a short page in both languages
   (`static/500.html`). The API, `/static/` and WebSocket answer JSON as before.
+- **Management via console commands**, there is no web admin. In the `app` container:
+
+  ```bash
+  docker compose exec app python -m app.admin stats
+  docker compose exec app python -m app.admin delete https://example.com/n/abcd2345
+  docker compose exec app python -m app.admin cap-ttl          # only count
+  docker compose exec app python -m app.admin cap-ttl --yes    # apply
+  ```
+
+  `stats`: how many notes (of them kept forever, with a password, one-time), channels, messages
+  and files, how much of the quota is used and how much disk is free. `delete` takes a link or a
+  code: it deletes a note in any state (with a password, one-time, expired) or a channel with its
+  participants and messages, and with them the files, including ones not yet sent to the
+  channel, right away and from the disk. If a bare code matches both a note and a channel, the
+  full link is needed. Open connections of a deleted channel close on their next action.
+  `cap-ttl` gives notes kept longer than `NOTE_MAX_TTL_DAYS` (or `--days N`) or forever an expiry
+  that far from now; the edit time does not change.
+- **Abuse reports.** If `ABUSE_EMAIL` is set, the footer gets "Report abuse" and the FAQ an answer
+  with the address. The email opens in the mail app; from a note or channel page it already
+  contains its link. Without the setting there are no such links. The address is checked at
+  startup: a `mailto:` must not get spaces, `?`, `&` or a second `@`.
 
 ## Limitations
 
 - **A single `app` process.** The list of channel connections and the channel close timers live
   in process memory. Several workers or replicas would need a shared broker (for example, Redis
-  pub/sub). The upload limit and password attempts are already in Redis and shared by all
-  processes; while Redis is down, the upload limit is counted in memory.
+  pub/sub). The upload and new-note limits and password attempts are already in Redis and shared
+  by all processes; while Redis is down, the limits are counted in memory.
 - **Rate limits protect against accidental floods, not attacks.** The WebSocket limit is per
-  connection, a reconnect resets the counter. The upload limit and the password freeze are per IP
-  address; in Docker Desktop all requests come from the gateway address, so locally they are
-  shared: wrong passwords from a phone will freeze the computer too. Behind a reverse proxy you
-  need `--proxy-headers` with the trusted proxy address; `X-Forwarded-For` from an arbitrary
-  client is not read, otherwise it could be used to bypass the freeze.
+  connection, a reconnect resets the counter. The upload and note limits and the password freeze
+  are per IP address; in Docker Desktop all requests come from the gateway address, so locally
+  they are shared: wrong passwords from a phone will freeze the computer too. Behind a reverse
+  proxy you need `--proxy-headers` with the trusted proxy address; `X-Forwarded-For` from an
+  arbitrary client is not read, otherwise it could be used to bypass the freeze.
 - **A note password is not end-to-end.** The server sees the text and files at the moment they
   are saved and opened. Encryption protects against a leaked DB dump or disk, not against a
   compromised server.
@@ -602,6 +637,10 @@ All values are read from `.env` (see `.env.example`).
 | `FILE_URL_TTL_SECONDS` | 3600 | lifetime of a link to a regular note's file |
 | `UPLOAD_RATE_LIMIT_PER_MINUTE` | 10 | uploads per minute from one address (counted in Redis) |
 | `UPLOAD_RATE_LIMIT_BURST` | 10 | uploads in a row |
+| `NOTE_MAX_TTL_DAYS` | none | maximum note expiry in days; empty means notes may be kept forever |
+| `NOTE_RATE_LIMIT_PER_HOUR` | 30 | new notes per hour from one address (counted in Redis) |
+| `NOTE_RATE_LIMIT_BURST` | 10 | new notes in a row |
+| `ABUSE_EMAIL` | none | address for abuse reports; empty means no "Report abuse" links |
 | `FILES_GC_INTERVAL_SECONDS` | 60 | how often the collector deletes ownerless files |
 | `FILES_DISK_SWEEP_INTERVAL_SECONDS` | 3600 | how often to reconcile the disk with the DB |
 | `SCHEDULER_HEARTBEAT_SECONDS` | 30 | how often the scheduler checks in for `/ready` |
@@ -664,7 +703,8 @@ network.
 
 The protections were checked the other way round: if the row lock, the Lua script, the "last
 chunk" flag, `key_id` in the signature, the 422 handler, the Argon2 thread, `shield` on note
-creation or waiting in the Redis pool are removed, the corresponding tests fail.
+creation, waiting in the Redis pool, the new-note limit, the expiry limit check or deleting bytes
+in `app.admin delete` are removed, the corresponding tests fail.
 
 The ASGI transport opens no real sockets, so WebSocket, file transfer (drops, resuming) and the
 interface itself are checked by the browser scenarios.
