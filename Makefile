@@ -1,4 +1,4 @@
-.PHONY: up down migrate revision test test-js lint format
+.PHONY: up down migrate revision test test-js test-e2e lint format
 
 up:
 	docker compose up --build
@@ -19,6 +19,10 @@ test:
 # На хосте: в контейнере app только Python. Нужен Node 22+
 test-js:
 	node --test "tests/js/*.test.js"
+
+# На хосте: нужны Node 22+, Chrome или Edge и запущенное приложение (make up)
+test-e2e:
+	node tests/e2e/run.mjs $(s)
 
 lint:
 	docker compose exec app ruff check .
