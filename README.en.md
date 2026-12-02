@@ -95,11 +95,13 @@ is what ends up in the QR code.
 | `make revision m="..."` | create a migration (autogenerate) |
 | `make test` | tests; pass arguments via `args="-k ws"` |
 | `make test-js` | channel encryption and translation dictionary tests (`node --test`) |
+| `make test-e2e` | browser scenarios in Chrome or Edge; pick some with `s="keys text"` |
 | `make lint` | ruff check, ruff format --check, mypy |
 | `make format` | fix what ruff can fix by itself |
 
-All commands except `make test-js` run inside the `app` container, so it must be running.
-`make test-js` runs on your machine: it needs Node 22 or newer, no packages.
+All commands except `make test-js` and `make test-e2e` run inside the `app` container, so it
+must be running. These two run on your machine: they need Node 22 or newer, no packages;
+`make test-e2e` also needs Chrome or Edge and the running app.
 
 ## Architecture
 
@@ -664,5 +666,21 @@ The protections were checked the other way round: if the row lock, the Lua scrip
 chunk" flag, `key_id` in the signature, the 422 handler, the Argon2 thread, `shield` on note
 creation or waiting in the Redis pool are removed, the corresponding tests fail.
 
-The ASGI transport opens no real sockets, so changes to WebSocket and file transfer (drops,
-resuming) are worth checking live as well: two tabs, or a computer and a phone, via `make up`.
+The ASGI transport opens no real sockets, so WebSocket, file transfer (drops, resuming) and the
+interface itself are checked by the browser scenarios.
+
+### Browser scenarios
+
+```bash
+make up
+make test-e2e                  # all
+make test-e2e s="keys text"    # only these
+```
+
+`tests/e2e/` holds checks in a real browser: headless Chrome or Edge via the DevTools Protocol,
+against the app at `localhost:8000`. They run on your machine, not in CI. What each scenario
+checks is in [tests/e2e/README.md](tests/e2e/README.md) (in Russian).
+
+The scenarios work with the running containers: they create notes and channels in the working
+database, pause `app` and restart `redis`. Screenshots and downloaded files (about 100 MB) go to
+the system temporary folder, and the path is printed at the end.
