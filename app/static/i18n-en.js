@@ -18,6 +18,9 @@ const EN_MESSAGES = {
   "8 символов или ссылка": "8 characters or a link",
   "Подключиться": "Connect",
   "Код показан на втором устройстве под QR-кодом.": "The code is shown on the other device under the QR code.",
+  "Страница не найдена": "Page not found",
+  "Такого адреса на сайте нет. Проверьте ссылку или начните с главной.":
+    "There is no such page on the site. Check the link or start from the home page.",
 
   // заметка: экраны перед просмотром
   "Заметка удалится после просмотра": "The note will be deleted after viewing",

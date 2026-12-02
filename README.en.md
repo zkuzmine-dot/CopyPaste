@@ -507,6 +507,32 @@ being swapped, a second device key cannot overwrite the first, and the cleanup c
 channel from under a message being sent. There are tests for this in
 `tests/test_channels_concurrency.py`.
 
+## Operations
+
+- `GET /health`: the process is alive; it touches neither the DB nor Redis. For restarting a
+  hung container.
+- `GET /ready`: 200 if Postgres (`SELECT 1`) and Redis (`PING`) answer, the disk with files has at
+  least `READY_MIN_FREE_DISK_BYTES` free, and the scheduler checked in no more than two of its
+  cycles ago: every `SCHEDULER_HEARTBEAT_SECONDS` it writes the `scheduler:heartbeat` key with a
+  two-cycle expiry. Otherwise 503 with the list of checks as `ok`/`fail`, without error texts:
+  those go only to the log. Each check gets at most 3 s, and they run in parallel. Both endpoints
+  also answer `HEAD`, which external monitors use by default.
+- **Logs without secrets.** A code in an address is already access to a note or a channel, and a
+  signature is access to a file. So in the uvicorn log (both HTTP and WebSocket) the code in
+  `/n/…`, `/c/…`, API paths and `/ws/channels/…` is replaced with `…`, and the query string with
+  `?…`: it holds signatures, `key_id` and names of uploaded files.
+- **Headers.** Every response gets a CSP (only our own scripts, styles, images, fonts and
+  connections, including WebSocket to the same address; `frame-ancestors 'none'`),
+  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy` and `nosniff`.
+  A header the response sets itself is not overwritten: downloaded files have a stricter CSP
+  (`sandbox`). The `/docs` page has no CSP because it loads scripts from a CDN. HSTS is set by the
+  HTTPS proxy.
+- **Search engines.** `robots.txt` closes `/n/`, `/c/` and `/api/`, and these addresses also get
+  `X-Robots-Tag: noindex, nofollow`.
+- **Errors.** An unknown site address returns the app page with status 404, and the page itself
+  shows "Page not found" in the user's language. A 500 on a page is a short page in both languages
+  (`static/500.html`). The API, `/static/` and WebSocket answer JSON as before.
+
 ## Limitations
 
 - **A single `app` process.** The list of channel connections and the channel close timers live
@@ -576,6 +602,8 @@ All values are read from `.env` (see `.env.example`).
 | `UPLOAD_RATE_LIMIT_BURST` | 10 | uploads in a row |
 | `FILES_GC_INTERVAL_SECONDS` | 60 | how often the collector deletes ownerless files |
 | `FILES_DISK_SWEEP_INTERVAL_SECONDS` | 3600 | how often to reconcile the disk with the DB |
+| `SCHEDULER_HEARTBEAT_SECONDS` | 30 | how often the scheduler checks in for `/ready` |
+| `READY_MIN_FREE_DISK_BYTES` | 1073741824 | with less free space on the files disk (1 GB), `/ready` answers 503 |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis connection |
 | `REDIS_MAX_CONNECTIONS` | 50 | Redis connections per process; under a burst a command waits up to 1 s for a free one |
 | `NOTE_PASSWORD_MIN_LENGTH`, `NOTE_PASSWORD_MAX_LENGTH` | 4, 128 | note password length |

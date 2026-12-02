@@ -58,3 +58,7 @@ class FileStorage(Protocol):
     def delete_stale_partial_uploads(self, age: timedelta) -> int:
         """Удаляет недописанные загрузки, в которые никто не писал дольше age."""
         ...
+
+    def free_space(self) -> int | None:
+        """Сколько байт ещё поместится. None — хранилищу места не жалко (S3)."""
+        ...
